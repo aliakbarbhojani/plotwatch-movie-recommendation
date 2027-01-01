@@ -1,47 +1,76 @@
+"""Find movies whose plot vectors match a plain-English search."""
+
 import numpy as np
 import csv
 
 from sentence_transformers import SentenceTransformer
 
-model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+# Use the same model and vector normalization as embed_movies.py.
+embedding_model = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
-def load_csv(filename="movies.csv"):
-    with open(filename, "r", encoding="utf-8") as csvfile:
+def load_movie_details_by_id(csv_path="movies.csv"):
+    """Return CSV movie records keyed by TMDB movie ID."""
+    with open(csv_path, "r", encoding="utf-8") as csvfile:
         return {int(row["id"]): row for row in csv.DictReader(csvfile)}
 
-def load_embeddings(filename="movie_embeddings.npz"):
-    with np.load(filename) as data:
-        movie_ids = data["movie_ids"]
-        movie_embeddings = data["embeddings"]
+def load_saved_movie_vectors(embeddings_path="movie_embeddings.npz"):
+    """Load movie IDs and vectors, which share the same row order."""
+    with np.load(embeddings_path) as data:
+        movie_ids_by_vector_row = data["movie_ids"]
+        movie_vectors = data["embeddings"]
         
-    return movie_ids, movie_embeddings
+    return movie_ids_by_vector_row, movie_vectors
 
-movie_id_data = load_csv()
-movie_ids, movie_embeddings = load_embeddings()
+# Movie metadata is keyed by ID; vector rows use the matching ID array.
+movie_details_by_id = load_movie_details_by_id()
+movie_ids_by_vector_row, movie_vectors = load_saved_movie_vectors()
 
+# Keep favorites selected during this search session.
+favorite_movie_ids = []
+
+# Continue prompting until the user enters the exit command.
 while True:
-    query = input("Enter your search query (exit to quit): ").strip()
-    if query.lower() == "exit":
+    search_description = input("Enter your search query (exit to quit): ").strip()
+    if search_description.lower() == "exit":
         break
 
-    if not query:
+    if not search_description:
         print("Please enter a search query.")
         continue
 
-    query_embedding = model.encode(
-        [query],
+    # Normalize the request vector to match the saved movie vectors.
+    search_vector = embedding_model.encode(
+        [search_description],
         convert_to_numpy=True,
         normalize_embeddings=True
         )[0]
 
-    similarities = movie_embeddings @ query_embedding
-    top_indices = np.argsort(similarities)[::-1][:10]  # Get indices of top 10 most similar movies
+    # Dot products of normalized vectors give cosine-similarity scores.
+    similarity_scores = movie_vectors @ search_vector
+    top_result_rows = np.argsort(similarity_scores)[::-1][:10]
 
-    for rank, index in enumerate(top_indices, start=1):
-        movie_id = movie_ids[index]
-        movie_data = movie_id_data[movie_id]
-        print(f"""\n\n{rank}. {movie_data['title']} \n\nOverview: {movie_data['overview']} 
-              \nRelease Date: {movie_data['release_date']}, \nRating: {movie_data['rating']}, \nGenres: {movie_data['genres']}""")
+    # Map each matching vector row back to its movie metadata.
+    for rank, vector_row in enumerate(top_result_rows, start=1):
+        result_movie_id = int(movie_ids_by_vector_row[vector_row])
+        movie_details = movie_details_by_id[result_movie_id]
+
+        print(f"""\n\n{rank}. {movie_details['title']} \n\nOverview: {movie_details['overview']} 
+              \nRelease Date: {movie_details['release_date']}, \nRating: {movie_details['rating']}, \nGenres: {movie_details['genres']}""")
+        
+        # Accept only y/n before recording the user's choice.
+        favorite_answer = input("Is this a favorite? (y/n): ").strip().lower()
+
+        while True:
+            if favorite_answer in ["y", "n"]:
+                break
+            else:
+                favorite_answer = input("Invalid input. Please enter 'y' or 'n': ").strip().lower()
+                
+        if favorite_answer == "y":
+            favorite_movie_ids.append((result_movie_id, movie_details["title"]))
+            
+    # Show the titles selected as favorites during this session.
+    print(f"\n\nYour favorite movies: {', '.join(str(movie_id[1]) for movie_id in favorite_movie_ids)}")
 
 
 

@@ -1,4 +1,4 @@
-"""Collect the TMDB movie records used by Plot Watch."""
+"""Download movie information from TMDB and save it for Plot Watch."""
 
 import csv
 import os
@@ -7,16 +7,16 @@ import time
 import requests
 from dotenv import load_dotenv
 
-# Read the API credential from local environment configuration.
+# Load the TMDB key from the local .env file.
 load_dotenv()
 API_KEY = os.getenv("TMDB_API_KEY")
 
-# TMDB endpoints used to build the movie dataset.
+# TMDB addresses used to get movie and genre information.
 DISCOVER_URL = "https://api.themoviedb.org/3/discover/movie"
 GENRE_URL = "https://api.themoviedb.org/3/genre/movie/list"
 
 def fetch_page(page):
-    """Fetch one page of the most-voted movies from TMDB."""
+    """Get one page of the most-voted movies from TMDB."""
     params = {
         "api_key": API_KEY,
         "sort_by": "vote_count.desc",
@@ -28,7 +28,7 @@ def fetch_page(page):
 
 
 def fetch_genres():
-    """Return a lookup from TMDB genre IDs to genre names."""
+    """Make a dictionary that turns TMDB genre IDs into names."""
     response = requests.get(GENRE_URL, params={"api_key": API_KEY})
     response.raise_for_status()
 
@@ -38,7 +38,7 @@ def fetch_genres():
     return genre_names
 
 def extract_movies(movies, genre_names):
-    """Convert TMDB movie results into the fields stored in the CSV."""
+    """Keep the movie details Plot Watch uses from each TMDB result."""
     movies_data = []
 
     for movie in movies:
@@ -61,7 +61,7 @@ def extract_movies(movies, genre_names):
     return movies_data
 
 def save_csv(movies_data, filename):
-    """Write the collected movie records to a CSV file."""
+    """Write the collected movie details to a CSV file."""
     with open(filename, "w", newline="", encoding="utf-8") as csvfile:
         fieldnames = ["id", "title", "overview", "genres", "release_date", "rating", "vote_count", "poster_path"]
         writer = csv.DictWriter(csvfile, fieldnames=fieldnames)
@@ -70,11 +70,11 @@ def save_csv(movies_data, filename):
         for movie in movies_data:
             writer.writerow(movie)
 
-# Load the genre lookup once and reuse it for every page of movie results.
+# Get genre names once so each movie's genre IDs can be turned into names.
 genre_names = fetch_genres()
 
 all_movies = []
-# Collect the first 250 pages, pausing briefly between API requests.
+# Download 250 pages and pause briefly between requests.
 for page in range(1, 251):
     movies = fetch_page(page)
     time.sleep(0.25)  # Sleep for 250 milliseconds to avoid hitting the rate limit
@@ -84,5 +84,5 @@ for page in range(1, 251):
     print(f"Fetched page {page} of movies...")
     all_movies.extend(movies_data)
 
-# Save one combined dataset after all pages have been processed.
+# Save all collected movie details after the download finishes.
 save_csv(all_movies, "movies.csv")

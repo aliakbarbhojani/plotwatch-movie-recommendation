@@ -21,6 +21,18 @@ def load_saved_movie_vectors(embeddings_path="movie_embeddings.npz"):
         
     return movie_ids_by_vector_row, movie_vectors
 
+def calc_top_results(movie_vectors, query_vector):
+    """Return the cosine-similarity scores of each movie vector to the query."""
+    similarity_scores = movie_vectors @ query_vector
+    top_result_rows = np.argsort(similarity_scores)[::-1][:10]
+
+    return top_result_rows
+
+def display_top_movies(movie_details, rank):
+    
+    print(f"""\n\n{rank}. {movie_details['title']} \n\nOverview: {movie_details['overview']} 
+        \nRelease Date: {movie_details['release_date']}, \nRating: {movie_details['rating']}, \nGenres: {movie_details['genres']}""")
+            
 # Movie metadata is keyed by ID; vector rows use the matching ID array.
 movie_details_by_id = load_movie_details_by_id()
 movie_ids_by_vector_row, movie_vectors = load_saved_movie_vectors()
@@ -46,16 +58,14 @@ while True:
         )[0]
 
     # Dot products of normalized vectors give cosine-similarity scores.
-    similarity_scores = movie_vectors @ search_vector
-    top_result_rows = np.argsort(similarity_scores)[::-1][:10]
+    top_result_rows = calc_top_results(movie_vectors, search_vector)
 
     # Map each matching vector row back to its movie metadata.
     for rank, vector_row in enumerate(top_result_rows, start=1):
         result_movie_id = int(movie_ids_by_vector_row[vector_row])
         movie_details = movie_details_by_id[result_movie_id]
-
-        print(f"""\n\n{rank}. {movie_details['title']} \n\nOverview: {movie_details['overview']} 
-              \nRelease Date: {movie_details['release_date']}, \nRating: {movie_details['rating']}, \nGenres: {movie_details['genres']}""")
+    
+        display_top_movies(movie_details, rank)
         
         # Accept only y/n before recording the user's choice.
         favorite_answer = input("Is this a favorite? (y/n): ").strip().lower()
@@ -71,6 +81,22 @@ while True:
             
     # Show the titles selected as favorites during this session.
     print(f"\n\nYour favorite movies: {', '.join(str(movie_id[1]) for movie_id in favorite_movie_ids)}")
+
+    favorite_vectors = []
+
+    for favorite_id, favorite_title in favorite_movie_ids:
+        vector_row = np.where(movie_ids_by_vector_row == favorite_id)[0][0]
+        favorite_vectors.append(movie_vectors[vector_row])
+        
+    top_favorite_rows = calc_top_results(movie_vectors, np.mean(favorite_vectors, axis=0))
+
+    for rank, vector_row in enumerate(top_favorite_rows, start=1):
+        fav_result_movie_id = int(movie_ids_by_vector_row[vector_row])
+        fav_movie_details = movie_details_by_id[fav_result_movie_id]
+
+        display_top_movies(fav_movie_details, rank)
+
+
 
 
 
